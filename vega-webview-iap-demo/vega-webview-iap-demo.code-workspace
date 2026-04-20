@@ -1,0 +1,17 @@
+{
+  "folders": [
+    {
+      "path": "."
+    }
+  ],
+  "settings": {
+    "kiroAgent.configureMCP": "Disabled",
+    "C_Cpp.default.includePath": [
+      "${workspaceFolder}/**",
+      "/Users/jeffzhzh/vega/sdk/vega-sdk/main/0.22.6759/workspace/App/NativeRuntime/build/private/sysroot-armv7/usr/include/**",
+      "/Users/jeffzhzh/vega/sdk/vega-sdk/main/0.22.6759/workspace/App/NativeRuntime/build/private/sysroot-aarch64/usr/include/**",
+      "/Users/jeffzhzh/vega/sdk/vega-sdk/main/0.22.6759/workspace/App/NativeRuntime/build/private/sysroot-x86_64/usr/include/**"
+    ],
+    "C_Cpp.default.compilerPath": "/Users/jeffzhzh/vega/sdk/vega-sdk/main/0.22.6759/workspace/App/NativeRuntime/build/private/toolchain/armv7/mac/bin/clang"
+  }
+}

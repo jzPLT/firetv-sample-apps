@@ -1,0 +1,173 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+<title>Content Launcher Demo — Web UI</title>
+<style>
+  html, body { margin:0; padding:0; height:100%; background:#0a0a0a; color:#e5e7eb;
+    font-family:-apple-system, "Helvetica Neue", Arial, sans-serif; }
+  body { display:flex; flex-direction:column; }
+  header { padding:16px 20px; background:linear-gradient(180deg,#1e293b 0%,#0f172a 100%);
+    border-bottom:1px solid #1f2937; }
+  header .brand { font-size:14px; color:#93c5fd; letter-spacing:2px; text-transform:uppercase; }
+  header h1 { margin:4px 0 0 0; font-size:24px; font-weight:600; color:#f3f4f6; }
+  .card-wrap { flex:1 1 55%; padding:20px; overflow:hidden; }
+  .card { background:linear-gradient(135deg,#1e3a8a 0%,#312e81 100%); border-radius:12px;
+    padding:28px; height:100%; box-sizing:border-box; display:flex; flex-direction:column;
+    justify-content:center; box-shadow:0 4px 24px rgba(0,0,0,0.4); transition:background 0.3s; }
+  .card.simulated { background:linear-gradient(135deg,#065f46 0%,#064e3b 100%); }
+  .card.idle { background:#1f2937; color:#6b7280; }
+  .card .badge { display:inline-block; padding:4px 10px; border-radius:4px;
+    font-size:11px; font-weight:600; text-transform:uppercase; letter-spacing:1px;
+    margin-bottom:12px; align-self:flex-start; }
+  .card .badge.play { background:#fbbf24; color:#1f2937; }
+  .card .badge.search { background:#60a5fa; color:#0f172a; }
+  .card .badge.sim { background:#34d399; color:#0f172a; }
+  .card h2 { margin:0 0 8px 0; font-size:28px; color:#f9fafb; }
+  .card .meta { font-size:14px; color:#cbd5e1; margin-bottom:4px; }
+  .card .ext { font-family:"SF Mono", Menlo, monospace; font-size:11px;
+    color:#93c5fd; margin-top:12px; word-break:break-all; }
+  .term-wrap { flex:1 1 45%; padding:0 20px 20px 20px; display:flex; flex-direction:column; min-height:0; }
+  .term-label { font-size:11px; color:#6b7280; text-transform:uppercase; letter-spacing:2px;
+    margin-bottom:6px; }
+  .term { flex:1; background:#020617; border:1px solid #1f2937; border-radius:6px;
+    padding:10px; overflow-y:auto; font-family:"SF Mono", Menlo, monospace;
+    font-size:12px; line-height:1.5; }
+  .term .line { white-space:pre-wrap; word-break:break-all; margin:0 0 2px 0; }
+  .term .line .ts { color:#4b5563; margin-right:8px; }
+  .term .line.sim  { color:#34d399; }
+  .term .line.real { color:#fbbf24; }
+  .term .line.info { color:#94a3b8; }
+  .term .line.err  { color:#f87171; }
+  .pulse { animation: pulse 0.7s ease-out; }
+  @keyframes pulse { 0%{box-shadow:0 0 0 0 rgba(96,165,250,0.6);} 70%{box-shadow:0 0 0 18px rgba(96,165,250,0);} 100%{box-shadow:0 0 0 0 rgba(96,165,250,0);} }
+</style>
+</head>
+<body>
+  <header>
+    <div class="brand">Vega × Content Launcher</div>
+    <h1>WebView Demo</h1>
+  </header>
+
+  <div class="card-wrap">
+    <div id="card" class="card idle">
+      <div id="card-badge" class="badge play" style="display:none;"></div>
+      <h2 id="card-title">Waiting for launch…</h2>
+      <div id="card-meta" class="meta"></div>
+      <div id="card-ext" class="ext"></div>
+    </div>
+  </div>
+
+  <div class="term-wrap">
+    <div class="term-label">Debug terminal (RN ↔ WebView)</div>
+    <div id="term" class="term"></div>
+  </div>
+
+<script>
+(function () {
+  var term = document.getElementById('term');
+  var card = document.getElementById('card');
+  var badge = document.getElementById('card-badge');
+  var title = document.getElementById('card-title');
+  var meta = document.getElementById('card-meta');
+  var ext = document.getElementById('card-ext');
+
+  function ts() {
+    var d = new Date();
+    return d.toTimeString().slice(0, 8) + '.' + String(d.getMilliseconds()).padStart(3, '0');
+  }
+
+  function log(cls, msg) {
+    var line = document.createElement('div');
+    line.className = 'line ' + (cls || 'info');
+    line.innerHTML = '<span class="ts">[' + ts() + ']</span>' + escapeHtml(msg);
+    term.appendChild(line);
+    term.scrollTop = term.scrollHeight;
+    // Cap the log at 200 lines
+    while (term.children.length > 200) term.removeChild(term.firstChild);
+  }
+
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c];
+    });
+  }
+
+  function render(intent) {
+    var src = intent.source || 'content-launcher';
+    card.className = 'card' + (src === 'simulate' ? ' simulated' : '');
+    card.classList.add('pulse');
+    setTimeout(function () { card.classList.remove('pulse'); }, 700);
+
+    var badgeText;
+    if (intent.autoPlay) {
+      badgeText = src === 'simulate' ? 'SIMULATED · PLAY' : 'LAUNCH · PLAY';
+      badge.className = 'badge ' + (src === 'simulate' ? 'sim' : 'play');
+    } else {
+      badgeText = src === 'simulate' ? 'SIMULATED · SEARCH' : 'LAUNCH · SEARCH';
+      badge.className = 'badge ' + (src === 'simulate' ? 'sim' : 'search');
+    }
+    badge.textContent = badgeText;
+    badge.style.display = 'inline-block';
+
+    var displayTitle = intent.title || '(untitled)';
+    if (intent.season && intent.episode) displayTitle += ' · S' + intent.season + 'E' + intent.episode;
+    title.textContent = displayTitle;
+
+    var metaParts = [];
+    if (intent.type) metaParts.push('type=' + intent.type);
+    if (intent.contentId) metaParts.push('contentId=' + intent.contentId);
+    if (intent.autoPlay != null) metaParts.push('autoPlay=' + intent.autoPlay);
+    meta.textContent = metaParts.join(' · ');
+
+    if (intent.extras && intent.extras.length) {
+      ext.textContent = 'externalIds: ' + intent.extras.map(function (e) {
+        return e.name + '=' + e.value;
+      }).join(', ');
+    } else {
+      ext.textContent = '';
+    }
+
+    log(src === 'simulate' ? 'sim' : 'real',
+      '← ' + (src === 'simulate' ? 'simulate' : 'onLaunch') + ' ' + JSON.stringify({
+        autoPlay: intent.autoPlay, type: intent.type, title: intent.title,
+        contentId: intent.contentId, season: intent.season, episode: intent.episode,
+        extras: (intent.extras || []).length,
+      })
+    );
+  }
+
+  function clear() {
+    term.innerHTML = '';
+    card.className = 'card idle';
+    badge.style.display = 'none';
+    title.textContent = 'Waiting for launch…';
+    meta.textContent = '';
+    ext.textContent = '';
+    log('info', '⟲ logs cleared');
+  }
+
+  // Expose hooks for RN to call via injectJavaScript.
+  window.__onLaunch = function (intent) {
+    try { render(intent); } catch (e) { log('err', 'render error: ' + e.message); }
+  };
+  window.__onClear = function () { clear(); };
+  window.__onAck = function (ack) {
+    log('info', '→ ack ' + JSON.stringify(ack));
+  };
+
+  // Drain any messages that arrived before this script ran.
+  if (Array.isArray(window.__queue)) {
+    window.__queue.forEach(function (q) {
+      var fn = window[q.fn];
+      if (typeof fn === 'function') fn(q.payload);
+    });
+    window.__queue = [];
+  }
+
+  log('info', '▶ WebView ready · awaiting launch intents');
+})();
+</script>
+</body>
+</html>

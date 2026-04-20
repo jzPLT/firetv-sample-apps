@@ -1,0 +1,58 @@
+schema-version = 1
+
+[package]
+id = "com.example.vega.webviewcontentlauncher"
+title = "Vega WebView Content Launcher Demo"
+version = "1.0.0"
+build-number = 1
+
+[components]
+
+[[components.interactive]]
+id = "com.example.vega.webviewcontentlauncher.main"
+runtime-module = "/com.amazon.kepler.keplerscript.runtime.loader_2@IKeplerScript_2_0"
+launch-type = "singleton"
+# com.amazon.category.kepler.media flags this component as a Content Launcher target.
+categories = ["com.amazon.category.main", "com.amazon.category.kepler.media"]
+
+[processes]
+
+[[processes.group]]
+component-ids = ["com.example.vega.webviewcontentlauncher.main"]
+
+[offers]
+
+[[offers.interaction]]
+id = "com.example.vega.webviewcontentlauncher.main"
+
+[[offers.module]]
+id = "/com.example.vega.webviewcontentlauncher.module@IContentLauncher"
+includes-messages = ["pkg://com.example.vega.webviewcontentlauncher.main"]
+
+[[message]]
+uri = "pkg://com.example.vega.webviewcontentlauncher.main"
+sender-privileges = ["*"]
+receiver-privileges = ["self"]
+
+# Content Launcher interface registration.
+# The partner-id is issued by Amazon — DEMO_PARTNER_ID is a placeholder for this demo.
+[[extras]]
+key = "interface.provider"
+component-id = "com.example.vega.webviewcontentlauncher.main"
+
+[extras.value.application]
+
+[[extras.value.application.interface]]
+interface_name = "com.amazon.kepler.media.IContentLauncherServer"
+attribute_options = ["partner-id"]
+static-values = { partner-id = "DEMO_PARTNER_ID" }
+
+[needs]
+
+[[needs.module]]
+id = "/com.amazon.kepler.media@IContentLauncher1"
+
+[wants]
+
+[[wants.service]]
+id = "com.amazon.webview.renderer_service"

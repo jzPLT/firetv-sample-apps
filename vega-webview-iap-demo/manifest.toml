@@ -1,0 +1,31 @@
+schema-version = 1
+
+[package]
+id = "com.example.vega.webviewiapdemo"
+title = "Vega WebView IAP Demo"
+version = "1.0.0"
+build-number = 1
+
+[components]
+
+[[components.interactive]]
+id = "com.example.vega.webviewiapdemo.main"
+runtime-module = "/com.amazon.kepler.keplerscript.runtime.loader_2@IKeplerScript_2_0"
+launch-type = "singleton"
+categories = ["com.amazon.category.main"]
+
+[needs]
+
+[[needs.module]]
+id = "/com.amazon.kepler.appstore.iap.purchase.core@IAppstoreIAPPurchaseCoreService"
+
+[wants]
+
+[[wants.service]]
+id = "com.amazon.iap.core.service"
+
+[[wants.service]]
+id = "com.amazon.webview.renderer_service"
+
+[[wants.service]]
+id = "com.amazon.iap.tester.service"

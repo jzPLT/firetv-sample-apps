@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>WebView Store</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+body { background:#0a0a0a; color:#fff; font-family:-apple-system,sans-serif; overflow-x:hidden; }
+
+/* ── Header ── */
+.header { display:flex; justify-content:space-between; align-items:center; padding:16px 24px; background:#111; border-bottom:1px solid #333; }
+.header h1 { font-size:22px; }
+.header .status { display:flex; gap:12px; align-items:center; }
+.badge { font-size:13px; font-weight:bold; padding:4px 12px; border-radius:16px; }
+.badge-sub { color:#FF9900; background:#1a1a0a; border:1px solid #FF9900; }
+.badge-credits { color:#4ECDC4; background:#1a2a2a; border:1px solid #4ECDC4; }
+
+/* ── Alerts ── */
+.alert { padding:10px 24px; font-size:13px; display:none; }
+.alert-trial { background:#2a2a1a; color:#FFD700; }
+.alert-grace { background:#2a1a1a; color:#FF6B6B; }
+
+/* ── Sections ── */
+.section { padding:20px 24px; }
+.section h2 { font-size:20px; margin-bottom:14px; }
+
+/* ── Product Cards ── */
+.card { background:#1a1a1a; border:2px solid #333; border-radius:12px; padding:16px; margin-bottom:12px; cursor:pointer; outline:none; transition:border-color .15s,background .15s; }
+.card:focus, .card:hover { border-color:#FF9900; background:#1a1a0a; }
+.card.active { border-color:#4ECDC4; background:#0a1a1a; }
+.card-top { display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; }
+.card-title { font-size:17px; font-weight:bold; }
+.card-price { font-size:17px; font-weight:bold; color:#4ECDC4; }
+.card-desc { color:#999; font-size:14px; }
+.card-badge { font-size:13px; font-weight:bold; margin-top:6px; }
+.trial-badge { color:#FFD700; }
+.current-badge { color:#4ECDC4; }
+.switch-label { color:#FF9900; font-size:13px; margin-top:6px; }
+
+/* ── Toast ── */
+.toast { position:fixed; bottom:20px; left:50%; transform:translateX(-50%); background:#333; color:#fff; padding:12px 24px; border-radius:8px; font-size:14px; opacity:0; transition:opacity .3s; z-index:100; }
+.toast.show { opacity:1; }
+
+/* ── Loading ── */
+.loading { text-align:center; padding:40px; color:#666; font-size:16px; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>🛒 WebView Store</h1>
+  <div class="status">
+    <span class="badge badge-sub" id="subBadge">FREE</span>
+    <span class="badge badge-credits" id="creditsBadge">0 credits</span>
+  </div>
+</div>
+
+<div class="alert alert-trial" id="trialAlert">🎁 Free trial active — you'll be charged when the trial ends unless you cancel.</div>
+<div class="alert alert-grace" id="graceAlert">⚠ Payment failed — update your payment method within 3 days or lose access.</div>
+
+<div id="store"><div class="loading">⏳ v2 — Connecting to IAP...</div></div>
+<div class="toast" id="toast"></div>
+
+<script>
+// ═══════════════════════════════════════════════════════════
+// JS BRIDGE — Communication with React Native IAP SDK
+// ═══════════════════════════════════════════════════════════
+//
+// Web → RN:  window.ReactNativeWebView.postMessage(JSON)
+// RN → Web:  window.__iapCallback(data)  (injected via injectJavaScript)
+//
+// The web page CANNOT call the IAP SDK directly.
+// All IAP operations go through the RN bridge.
+// ═══════════════════════════════════════════════════════════
+
+// ── State ──
+let products = [];
+let receipts = [];
+let activeSub = null;   // {sku, tier, receiptId}
+let subState = 'none';  // none|active|trial|grace_period
+let credits = 0;
+let userId = '';
+
+const TIERS = {
+  'com.demo.sub.basic.monthly':    {tier:'basic',    quality:'SD',  streams:1},
+  'com.demo.sub.standard.monthly': {tier:'standard', quality:'HD',  streams:3},
+  'com.demo.sub.premium.monthly':  {tier:'premium',  quality:'4K',  streams:5},
+};
+const TIER_ORDER = ['basic','standard','premium'];
+
+// ── JS Bridge: send request to React Native ──
+function iapRequest(action, payload) {
+  // >>> THIS IS THE BRIDGE CALL — postMessage sends to RN's onMessage handler <<<
+  window.ReactNativeWebView.postMessage(JSON.stringify({
+    type: 'iap_request',
+    action: action,
+    payload: payload || {}
+  }));
+}
+
+// ── JS Bridge: receive response from React Native ──
+// >>> RN calls this via injectJavaScript after each IAP SDK call <<<
+window.__iapCallback = function(data) {
+  console.log('[IAP Bridge] →', data.action, data);
+  if (data.error) {
+    if (data.action === 'getUserData') {
+      showDebugPanel('getUserData ❌ ERROR', {error: data.error, responseCode: 3, userData: null});
+    }
+    showToast('❌ ' + data.action + ': ' + data.error);
+    return;
+  }
+  switch (data.action) {
+    case 'getUserData':       handleUserData(data.result); break;
+    case 'getProductData':    handleProductData(data.result); break;
+    case 'purchase':          handlePurchase(data.result); break;
+    case 'getPurchaseUpdates':handlePurchaseUpdates(data.result); break;
+    case 'notifyFulfillment': break; // fire-and-forget
+    case 'modifySubscription':handleModifySub(data.result); break;
+  }
+};
+
+// ── Handlers ──
+function handleUserData(resp) {
+  userId = resp?.userData?.userId || 'demo-user';
+  console.log('[Store] getUserData response:', JSON.stringify(resp));
+  showDebugPanel('getUserData', resp);
+}
+
+function showDebugPanel(api, resp) {
+  let el = document.getElementById('debugPanel');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'debugPanel';
+    el.style.cssText = 'background:#1a1a2a;border:2px solid #4ECDC4;border-radius:8px;margin:12px 24px;padding:16px;font-family:monospace;font-size:13px;';
+    document.getElementById('store').parentNode.insertBefore(el, document.getElementById('store'));
+  }
+  const status = resp?.requestStatus || resp?.responseCode || 'N/A';
+  const userData = resp?.userData;
+  const color = userData ? '#4ECDC4' : '#FF6B6B';
+  el.innerHTML = '<div style="color:#999;margin-bottom:8px;">🔍 <b style="color:#fff;">' + api + '</b> response:</div>' +
+    '<div style="color:' + color + '">status: ' + status + '</div>' +
+    '<div style="color:' + color + '">userId: ' + (userData?.userId || 'NULL') + '</div>' +
+    '<div style="color:' + color + '">marketplace: ' + (userData?.marketplace || 'NULL') + '</div>' +
+    '<pre style="color:#888;margin-top:8px;white-space:pre-wrap;word-break:break-all;max-height:200px;overflow:auto;">' + JSON.stringify(resp, null, 2) + '</pre>' +
+    '<div class="card" tabindex="0" style="margin-top:12px;text-align:center;border-color:#FF9900;" onclick="iapRequest(\'getUserData\',{})" onkeydown="if(event.key===\'Enter\')iapRequest(\'getUserData\',{})">🔄 Retry getUserData</div>';
+}
+
+function handleProductData(resp) {
+  // Vega IAP returns productData as a map {sku: product}
+  const map = resp?.productData || resp?.productDataMap || resp || {};
+  products = Object.values(map);
+  // Fallback: if SDK returns nothing (App Tester not installed), use hardcoded catalog
+  if (!products.length) products = FALLBACK_CATALOG;
+  renderStore();
+}
+
+function handlePurchase(resp) {
+  const status = resp?.requestStatus || resp?.status;
+  const receipt = resp?.receipt;
+  if (status === 'SUCCESSFUL' && receipt) {
+    receipts.push(receipt);
+    processReceipt(receipt);
+    // >>> BRIDGE: notify fulfillment back through RN to IAP SDK <<<
+    iapRequest('notifyFulfillment', {receiptId: receipt.receiptId, fulfillmentResult: 'FULFILLED'});
+    const trialNote = receipt.isTrial ? ' (Free Trial!)' : '';
+    showToast('✅ Purchased: ' + receipt.sku + trialNote);
+  } else if (status === 'ALREADY_PURCHASED') {
+    showToast('ℹ️ Already owned');
+  } else {
+    showToast('❌ Purchase failed: ' + (status || 'UNKNOWN'));
+  }
+  renderStore();
+}
+
+function handlePurchaseUpdates(resp) {
+  const list = resp?.receipts || [];
+  list.forEach(r => { receipts.push(r); processReceipt(r); });
+  renderStore();
+}
+
+function handleModifySub(resp) {
+  const status = resp?.requestStatus || resp?.status;
+  const receipt = resp?.receipt;
+  if (status === 'SUCCESSFUL' && receipt) {
+    receipts.push(receipt);
+    processReceipt(receipt);
+    iapRequest('notifyFulfillment', {receiptId: receipt.receiptId, fulfillmentResult: 'FULFILLED'});
+    showToast('🔄 Subscription changed to ' + receipt.sku);
+  } else {
+    showToast('❌ Modify failed: ' + (status || 'UNKNOWN'));
+  }
+  renderStore();
+}
+
+// ── Entitlement logic ──
+function processReceipt(receipt) {
+  const tierInfo = TIERS[receipt.sku];
+  if (tierInfo && !receipt.cancelDate) {
+    activeSub = {sku: receipt.sku, ...tierInfo, receiptId: receipt.receiptId};
+    subState = receipt.isTrial ? 'trial' : receipt.gracePeriodEndDate ? 'grace_period' : 'active';
+  }
+  if (receipt.sku === 'com.demo.ent.lifetime' && !receipt.cancelDate) {
+    activeSub = {sku: receipt.sku, tier:'premium', quality:'4K', streams:5, receiptId: receipt.receiptId};
+    subState = 'active';
+  }
+  if (receipt.sku === 'com.demo.cons.credits.10' && !receipt.cancelDate) credits += 10;
+  updateStatusUI();
+}
+
+function updateStatusUI() {
+  const badge = document.getElementById('subBadge');
+  const credBadge = document.getElementById('creditsBadge');
+  const trialAlert = document.getElementById('trialAlert');
+  const graceAlert = document.getElementById('graceAlert');
+
+  badge.textContent = activeSub ? activeSub.tier.toUpperCase() + ' • ' + activeSub.quality : 'FREE';
+  credBadge.textContent = credits + ' credits';
+  trialAlert.style.display = subState === 'trial' ? 'block' : 'none';
+  graceAlert.style.display = subState === 'grace_period' ? 'block' : 'none';
+}
+
+// ── Render ──
+function renderStore() {
+  const subs = products.filter(p => (p.productType||p.itemType) === 'SUBSCRIPTION');
+  const ents = products.filter(p => (p.productType||p.itemType) === 'ENTITLED');
+  const cons = products.filter(p => (p.productType||p.itemType) === 'CONSUMABLE');
+
+  let html = '';
+  html += renderSection('📺 Subscription Plans', subs);
+  html += renderSection('🔓 One-Time Purchases', ents);
+  html += renderSection('🎟 Consumables', cons);
+  document.getElementById('store').innerHTML = html;
+
+  // Attach click handlers
+  document.querySelectorAll('.card[data-sku]').forEach(card => {
+    card.addEventListener('click', () => onCardClick(card.dataset.sku));
+    card.addEventListener('keydown', e => { if (e.key === 'Enter') onCardClick(card.dataset.sku); });
+  });
+}
+
+function renderSection(title, items) {
+  if (!items.length) return '';
+  let html = '<div class="section"><h2>' + title + '</h2>';
+  items.forEach(p => { html += renderCard(p); });
+  html += '</div>';
+  return html;
+}
+
+function renderCard(product) {
+  const sku = product.sku;
+  const price = typeof product.price === 'object' ? product.price.currencyFormattedPrice : product.price;
+  const title = product.title;
+  const desc = product.description;
+  const tierInfo = TIERS[sku];
+  const isCurrent = activeSub && activeSub.sku === sku;
+  const cls = isCurrent ? 'card active' : 'card';
+
+  let extra = '';
+  if (tierInfo && !isCurrent && !activeSub) {
+    const trial = sku.includes('premium') ? 14 : 7;
+    extra = '<div class="card-badge trial-badge">🎁 ' + trial + '-day free trial</div>';
+  }
+  if (isCurrent) {
+    const stateNote = subState === 'trial' ? ' (Trial)' : subState === 'grace_period' ? ' (Grace Period)' : '';
+    extra = '<div class="card-badge current-badge">✓ Current Plan' + stateNote + '</div>';
+  }
+  if (tierInfo && !isCurrent && activeSub && TIERS[activeSub.sku]) {
+    const curIdx = TIER_ORDER.indexOf(TIERS[activeSub.sku].tier);
+    const newIdx = TIER_ORDER.indexOf(tierInfo.tier);
+    extra += '<div class="switch-label">' + (newIdx > curIdx ? '⬆ Upgrade' : '⬇ Downgrade') + '</div>';
+  }
+
+  return '<div class="' + cls + '" data-sku="' + sku + '" tabindex="0">' +
+    '<div class="card-top"><span class="card-title">' + title + '</span><span class="card-price">' + price + '</span></div>' +
+    '<div class="card-desc">' + desc + '</div>' +
+    extra + '</div>';
+}
+
+function onCardClick(sku) {
+  if (activeSub && activeSub.sku === sku) return; // already owned
+  if (activeSub && TIERS[sku] && TIERS[activeSub.sku]) {
+    // >>> BRIDGE: subscription modification via RN <<<
+    iapRequest('modifySubscription', {sku: sku, prorationMode: 'IMMEDIATE'});
+  } else {
+    // >>> BRIDGE: new purchase via RN <<<
+    iapRequest('purchase', {sku: sku});
+  }
+}
+
+// ── Toast ──
+function showToast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  setTimeout(() => el.classList.remove('show'), 3000);
+}
+
+// ── Fallback catalog (when App Tester not installed) ──
+const FALLBACK_CATALOG = [
+  {sku:'com.demo.sub.basic.monthly',    title:'Basic Monthly',    description:'SD streaming, 1 device',       price:'$4.99',  productType:'SUBSCRIPTION'},
+  {sku:'com.demo.sub.standard.monthly', title:'Standard Monthly', description:'HD streaming, 3 devices',      price:'$9.99',  productType:'SUBSCRIPTION'},
+  {sku:'com.demo.sub.premium.monthly',  title:'Premium Monthly',  description:'4K + Dolby Atmos, 5 devices',  price:'$14.99', productType:'SUBSCRIPTION'},
+  {sku:'com.demo.ent.lifetime',         title:'Lifetime Access',  description:'Permanent premium unlock',     price:'$99.99', productType:'ENTITLED'},
+  {sku:'com.demo.cons.rental.48h',      title:'48h Movie Rental', description:'Rent any title for 48 hours',  price:'$3.99',  productType:'CONSUMABLE'},
+  {sku:'com.demo.cons.credits.10',      title:'10 Credits Pack',  description:'Use credits to rent or buy',   price:'$9.99',  productType:'CONSUMABLE'},
+];
+
+// ── Init: RN pushes data via injectJavaScript after onLoad ──
+// No need to call postMessage for init — RN drives it.
+// User actions (purchase, cancel) still use postMessage.
+
+// Fallback: show demo catalog immediately, RN will override if IAP works
+setTimeout(function() {
+  if (!products.length) {
+    products = FALLBACK_CATALOG;
+    renderStore();
+    showToast('⚠ Fallback catalog — IAP SDK not connected');
+  }
+}, 3000);
+</script>
+</body>
+</html>

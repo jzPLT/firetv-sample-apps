@@ -1,0 +1,35 @@
+{
+  "name": "@amazon-devices/vega-webview-iap-demo",
+  "displayName": "Vega WebView IAP Demo",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "start": "react-native start",
+    "build:release": "react-native build-vega --build-type Release",
+    "build:debug": "react-native build-vega --build-type Debug",
+    "build:app": "npm run build:release",
+    "build": "npm run build:release"
+  },
+  "dependencies": {
+    "@amazon-devices/keplerscript-appstore-iap-lib": "^2.12.0",
+    "@amazon-devices/react-native-kepler": "^2.0.0",
+    "@amazon-devices/react-native-safe-area-context": "^2.0.0",
+    "@amazon-devices/react-native-screens": "^2.0.0",
+    "@amazon-devices/react-navigation__native": "^7.0.0",
+    "@amazon-devices/react-navigation__native-stack": "^7.0.0",
+    "@amazon-devices/webview": "^3.3.0",
+    "react": "18.2.0",
+    "react-native": "0.72.0"
+  },
+  "kepler": {
+    "projectType": "application",
+    "appName": "VegaWebViewIAPDemo",
+    "targets": ["tv"]
+  },
+  "devDependencies": {
+    "@amazon-devices/kepler-cli-platform": "^0",
+    "@react-native/metro-config": "^0.72.6",
+    "@types/react": "~18.2.0",
+    "typescript": "~5.3.0"
+  }
+}

@@ -1,0 +1,23 @@
+# Dependencies and build outputs
+node_modules
+node_modules/
+build/
+buildinfo.json
+
+# Signing keys & certs (Vega DevTest IAP signing)
+*.pem
+*.key
+*.p12
+
+# Packaged build artifacts
+*.vpkg
+
+# Local secrets / test account data
+amazon.sdktester.json
+
+# OS / editor noise
+.DS_Store
+*.log
+.vscode/
+.idea/
+*.swp

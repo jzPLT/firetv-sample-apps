@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { background: #000; color: #fff; font-family: sans-serif; display: flex; flex-direction: column; height: 100vh; }
+    video { width: 100%; max-height: 70vh; background: #111; }
+    .controls { padding: 16px; text-align: center; }
+    .controls button { background: #FF9900; color: #000; border: none; padding: 12px 32px; font-size: 18px; border-radius: 8px; cursor: pointer; margin: 0 8px; }
+    .info { padding: 16px; color: #aaa; font-size: 14px; }
+  </style>
+</head>
+<body>
+  <video id="player" controls>
+    <source src="https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8" type="application/x-mpegURL">
+    <source src="https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4" type="video/mp4">
+  </video>
+  <div class="controls">
+    <button onclick="document.getElementById('player').play()">▶ Play</button>
+    <button onclick="document.getElementById('player').pause()">⏸ Pause</button>
+  </div>
+  <div class="info">WebView HTML5 Video Player — Embedded in Vega React Native App</div>
+</body>
+</html>

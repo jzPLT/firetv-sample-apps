@@ -1,0 +1,75 @@
+schema-version = 1
+
+[package]
+id = "com.amazon.vega.videoiapdemo"
+title = "Vega Video IAP Demo"
+version = "1.0.0"
+icon = "@image/app_icon.png"
+
+# ── Interactive UI Component ──
+[[component]]
+id = "com.amazon.vega.videoiapdemo.main"
+type = "interactive"
+runtime-module = "index"
+
+# ── Needs ──
+[needs]
+
+# ── Wants ──
+[wants]
+
+# WebView renderer
+[[wants.service]]
+id = "com.amazon.webview.renderer_service"
+
+# Keyboard support
+[[wants.service]]
+id = "com.amazon.inputmethod.service"
+
+# Core media services
+[[wants.service]]
+id = "com.amazon.media.server"
+
+[[wants.service]]
+id = "com.amazon.mediabuffer.service"
+
+[[wants.service]]
+id = "com.amazon.mediatransform.service"
+
+[[wants.service]]
+id = "com.amazon.mediametrics.service"
+
+# IPC
+[[wants.service]]
+id = "com.amazon.gipc.uuid.*"
+
+# Audio
+[[wants.service]]
+id = "com.amazon.audio.stream"
+
+[[wants.service]]
+id = "com.amazon.audio.control"
+
+# Accessibility (captions)
+[[wants.privilege]]
+id = "com.amazon.devconf.privilege.accessibility"
+
+# DRM
+[[wants.service]]
+id = "com.amazon.drm.key"
+
+[[wants.service]]
+id = "com.amazon.drm.crypto"
+
+[[needs.privilege]]
+id = "com.amazon.privilege.security.file-sharing"
+
+# UCC accessibility
+[[wants.service]]
+id = "com.amazon.kepler.ucc.publisher"
+
+# ── Offers ──
+[offers]
+
+[[offers.service]]
+id = "com.amazon.gipc.uuid.*"
